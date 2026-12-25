@@ -61,9 +61,9 @@ it('puts every job in a building and never claims that a job worked', async () =
   for (const { id, silent } of SAMPLES) for (let minute = 3; minute < 1440; minute += 37) {
     const now = at('00:00:20') + minute * 60_000;
     const jobs = board(silent ? null : { rows: await readSample(id, now), at: now }, now);
-    const said = JSON.stringify([jobs.map(j => j.text), headline(jobs), notes(jobs)]);
+    const said = JSON.stringify([jobs.map(j => [j.text, j.did, j.day]), headline(jobs), notes(jobs)]);
     expect(said).not.toMatch(/\b(works?|worked|working|fine|healthy|ok)\b/i);
-    expect(headline(jobs).lamp, `${id} at ${clock(now)}`).toBe({ fine: 'good', late: 'warn', stopped: 'bad', failed: 'bad', silent: 'off' }[id]);
+    expect(headline(jobs).lamp, `${id} at ${clock(now)}`).toBe({ fine: 'good', late: 'warn', stopped: 'bad', failed: 'bad', broken: 'bad', unheard: 'warn', timers: 'good', silent: 'off' }[id]);
   }
 });
 it('puts the worst first and keeps the order inside each group', () => {

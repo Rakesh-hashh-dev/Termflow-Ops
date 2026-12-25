@@ -66,7 +66,7 @@ export default function Monitor({ liveRead, account, refused }) {
           frame.jobs.flatMap((job) => {
             const before = frames[i - 1]?.jobs.find((other) => other.id === job.id);
             if (before?.lamp === job.lamp || (!before && job.lamp === 'good')) return [];
-            return [{ name: job.name, at: frame.at, text: job.lamp === 'good' ? 'Back on schedule' : job.text }];
+            return [{ name: job.name, at: frame.at, text: job.lamp === 'good' ? 'Back to normal' : job.text }];
           }),
         )
         .reverse(),
@@ -75,6 +75,7 @@ export default function Monitor({ liveRead, account, refused }) {
   const badge = <b className="sample">{liveRead ? 'Live timers' : 'Made-up data'}</b>;
   const jobs = useMemo(() => board(reading, now), [reading, now]);
   const summary = headline(jobs);
+  const results = jobs.some((job) => job.ended !== undefined);
   const ordered = urgent(jobs);
   const wrong = ordered.filter((job) => job.lamp === 'warn' || job.lamp === 'bad');
 
@@ -148,7 +149,7 @@ export default function Monitor({ liveRead, account, refused }) {
             </ul>
           )}
           <p className="wall-foot">
-            {badge} {readAt}. Green means started, not finished.{' '}
+            {badge} {readAt}. {results ? 'Green means that the last run finished.' : 'Green means started, not finished.'}{' '}
             <button type="button" onClick={closeWall}>
               Leave wall display
             </button>
@@ -263,9 +264,13 @@ export default function Monitor({ liveRead, account, refused }) {
                               <>
                                 {marks}
                                 <p>
-                                  <b>{job.text}.</b> Last {since(job.last, now)}
-                                  {job.next ? `, next ${clock(job.next)}` : ''}
+                                  <b>{job.text}{job.ended ? ` at ${since(job.ended, now)}` : ''}.</b>{' '}
+                                  {job.ended
+                                    ? `${job.did ?? 'It left no numbers'}.`
+                                    : `Last ${since(job.last, now)}${job.next ? `, next ${clock(job.next)}` : ''}`}
                                 </p>
+                                {job.day && <p>Last 24 hours: {job.day}.</p>}
+                                {job.ended === null && <p>No result saved yet.</p>}
                                 <p>
                                   {job.does}. {job.schedule}.
                                 </p>
@@ -278,6 +283,13 @@ export default function Monitor({ liveRead, account, refused }) {
                                 ) : (
                                   job.next && <p>Next scheduled · {clock(job.next)} IST</p>
                                 )}
+                                {job.ended && (
+                                  <p>
+                                    Last result {since(job.ended, now)}
+                                    {job.did && job.did !== job.text ? `: ${lower(job.did)}` : ''}.
+                                  </p>
+                                )}
+                                {job.day && <p>Last 24 hours: {job.day}.</p>}
                                 {marks}
                                 <p>{job.does}.</p>
                                 {job.last && (
@@ -323,8 +335,10 @@ export default function Monitor({ liveRead, account, refused }) {
                   </details>
                 )}
                 <p className="fine-print">
-                  A green lamp means that the timer started the job. It doesn’t show that the job finished. The
-                  print works has its own timer at Google and isn’t listed here. Times are Indian time.
+                  {results
+                    ? 'A green lamp means that the job started on time and its last run finished without an error. “Sent” means that the push service took it, not that a phone showed it.'
+                    : 'A green lamp means that the timer started the job. It doesn’t show that the job finished.'}{' '}
+                  The print works has its own timer at Google and isn’t listed here. Times are Indian time.
                 </p>
               </div>
             </section>
@@ -343,6 +357,7 @@ export default function Monitor({ liveRead, account, refused }) {
                   .map((j) => (
                     <p key={j.id}>
                       <Lamp lamp={j.lamp} /> {j.name} · {j.text}
+                      {j.did && j.did !== j.text ? `. ${j.did}.` : ''}
                     </p>
                   ))}
               </StationCard>

@@ -42,7 +42,9 @@ Without keys, /monitor.html shows made-up data. The live monitor is its own buil
 
 The monitor only reads. The signed-in person needs a TermFlow admin role with diagnostics.read, which the database checks on every reading. It never creates accounts. Online it needs a second hosting project with `monitor` as its root folder, and an address on TermFlow's own domain: Clerk refuses live sign-in on vercel.app.
 
-History stays in tab memory for up to 180 successful readings. Reloading or changing sample resets it. Replay shows the timer status observed at that point. It cannot determine job completion. Live credentials, deployment, job-result logging and cross-session replay are outside this local build.
+Beside each timer the monitor reads how the job's last run ended, from `get_job_results()`. A timer alone only shows that a job was started. If the results are missing, the monitor goes back to timers only and says so. The texts are in `src/monitor/results.js`.
+
+History stays in tab memory for up to 180 successful readings. Reloading or changing the sample resets it. Replay shows what the monitor knew at that point.
 
 ## Guide and presentations
 
