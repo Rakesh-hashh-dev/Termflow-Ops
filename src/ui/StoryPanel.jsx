@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { RESULTS } from '../data/results.js';
 import { EXPLORE, TOUR, WORKFLOWS } from '../data/workflows.js';
-import { writeLink } from '../lib/link.js';
+import { layoutOf } from '../lib/layout.js';
+
 import DayBar from './DayBar.jsx';
 import { Outcome } from './Insights.jsx';
 import Switches from './Switches.jsx';
@@ -9,13 +10,14 @@ import Switches from './Switches.jsx';
 const LISTED = [...EXPLORE, ...WORKFLOWS];
 const GROUPS = [...new Set(LISTED.map((w) => w.group))];
 
-export default function StoryPanel({ fold, setFold, compare, onCompare, player, view, look, onFlip, onRepair }) {
+export default function StoryPanel({ fold, setFold, compare, onCompare, player, view, link, onFlip, onRepair }) {
   const { flow, run, step, clock, playing, speed, ended } = view;
 
   const { still } = player;
   const list = useRef(null);
   const runs = useRef(null);
   const shown = useRef({ run, step });
+  const swipe = useRef(null);
   const touring = flow === TOUR;
   const breaking = Boolean(flow.rebuild);
 
@@ -51,9 +53,27 @@ export default function StoryPanel({ fold, setFold, compare, onCompare, player, 
     box.scrollTo({ top: top - Math.min(room, 56), behavior: still ? 'auto' : 'smooth' });
   }, [run, step, still, ended, fold]);
 
+  // A swipe on the top row folds or opens the panel, where it is a sheet at the bottom.
+  function press(e) {
+    if (e.pointerType === 'mouse' || !e.isPrimary || layoutOf(innerWidth, innerHeight) !== 'sheet') return;
+    swipe.current = { x: e.clientX, y: e.clientY };
+  }
+  function lift(e) {
+    const from = swipe.current;
+    swipe.current = null;
+    if (!from || !e.isPrimary) return;
+    const down = e.clientY - from.y;
+    if (Math.abs(down) > 32 && Math.abs(down) > Math.abs(e.clientX - from.x)) setFold(down > 0);
+  }
+
   return (
     <section className={fold ? 'panel folded' : 'panel'} aria-label={flow.name}>
-      <div className="progressRow">
+      <div
+        className="progressRow"
+        onPointerDown={press}
+        onPointerUp={lift}
+        onPointerCancel={() => (swipe.current = null)}
+      >
         <button aria-expanded={!fold} onClick={() => setFold(!fold)}>
           {fold ? '＋ Show steps' : '− Steps'} {step + 1}/{run.steps.length}
         </button>
@@ -189,13 +209,13 @@ export default function StoryPanel({ fold, setFold, compare, onCompare, player, 
             )}
           </>
         )}
-        <CopyLink view={view} look={look} />
+        <CopyLink link={link} />
       </div>
     </section>
   );
 }
 
-function CopyLink({ view, look }) {
+function CopyLink({ link }) {
   const [copied, setCopied] = useState(false);
   const [byHand, setByHand] = useState(null);
   const field = useRef(null);
@@ -211,7 +231,7 @@ function CopyLink({ view, look }) {
   }, [byHand]);
 
   async function copy() {
-    const address = new URL(location.pathname + writeLink({ ...view, look }), location.origin).href;
+    const address = new URL(location.pathname + link, location.origin).href;
     try {
       await navigator.clipboard.writeText(address);
       setByHand(null);

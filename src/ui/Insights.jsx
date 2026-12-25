@@ -1,5 +1,5 @@
 import { phoneState } from '../lib/timeline.js';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { STATIONS } from '../data/campus.js';
 import { RESULTS } from '../data/results.js';
 import { aligned, metrics, related, report, service } from '../lib/insights.js';
@@ -69,6 +69,9 @@ export function Caption({ view, technical, player }) {
   const numbers = ended ? report(run) : metrics(s);
   const path = s.route?.split('>') ?? [s.where];
   const payload = { sheet: 'Sheet', timetable: 'App data', notice: 'Notice or request' }[s.carries];
+  const moving = !numbers.length && payload && path.length > 1;
+  if (!technical && !numbers.length && !moving) return null;
+  const runs = technical && STATIONS[s.where].facts.Runs;
   return (
     <div className="caption">
       {technical && (
@@ -77,15 +80,22 @@ export function Caption({ view, technical, player }) {
           {s.count ? ' · ' + s.count + (s.count === 1 ? ' illustrated transfer' : ' illustrated transfers') : ''}
         </strong>
       )}
-      {technical && STATIONS[s.where].facts.Runs && <small>{STATIONS[s.where].facts.Runs} · </small>}
+      {runs && (
+        <small>
+          {runs}
+          {(numbers.length > 0 || moving) && ' · '}
+        </small>
+      )}
       {!ended && numbers.length > 0 ? (
         <LiveCounts step={s} player={player} />
       ) : numbers.length > 0 ? (
         <Counts items={numbers} />
       ) : (
-        <span>
-          {payload ?? (s.ring ? 'Scheduled task' : STATIONS[s.where].name)} · {s.title}
-        </span>
+        moving && (
+          <span>
+            {payload}: {STATIONS[path[0]].name} to {STATIONS[path.at(-1)].name}
+          </span>
+        )
       )}
     </div>
   );
@@ -102,10 +112,10 @@ export function Outcome({ view, player }) {
     </div>
   );
 }
-export function Comparison({ view, close }) {
+export function Comparison({ view, close, id, set }) {
   const { flow, run, step, ended } = view;
   const options = flow.runs.filter((r) => r !== run);
-  const [id, set] = useState('');
+
   const other = options.find((r) => r.id === id) ?? options[0];
   const i = aligned(run, step, other, ended);
   const first = run.steps.findIndex(
@@ -182,7 +192,7 @@ export function Phone({ view, close }) {
     </aside>
   );
 }
-export function Presentation({ view, player, exit, technical }) {
+export function Presentation({ view, player, exit, technical, toggleTech }) {
   const { run, step, playing, ended } = view;
   const move = (d) => {
     player.goTo(Math.max(0, Math.min(run.steps.length - 1, step + d)));
@@ -190,7 +200,13 @@ export function Presentation({ view, player, exit, technical }) {
   };
   useEffect(() => {
     function key(e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'Escape') exit();
+      if (e.key === 'Home') move(-step);
+      if (e.key === 'End') move(run.steps.length - step - 1);
+      if (e.key.toLowerCase() === 'x') toggleTech();
+      if (e.key.toLowerCase() === 's') player.cycleSpeed();
+      if (e.key.toLowerCase() === 'r') player.restart();
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') move(e.key === 'ArrowLeft' ? -1 : 1);
       if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
         e.preventDefault();
@@ -211,6 +227,7 @@ export function Presentation({ view, player, exit, technical }) {
       <button onClick={player.toggle}>{ended ? 'Replay' : playing ? 'Pause' : 'Play'}</button>
       <button onClick={() => move(1)}>Next →</button>
       <button onClick={exit}>Exit</button>
+      <small className="keys">← → Step · Home / End · X X-ray · S Speed · R Restart · Esc Exit</small>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 // Shared by the panels and the camera: where the panels leave room for the campus.
 // Keep these in step with the media queries in styles.css.
 //   side   laptops: a 340 pixel panel on the left
-//   sheet  upright phones and tablets: a panel over the bottom 52% of the screen
+//   sheet  upright phones and tablets: a panel over about the bottom half of the screen (Rig.jsx reads its real edge)
 //   short  phones held sideways, zoomed laptops: a panel on the left, at most half the width
 export const layoutOf = (width, height) => (height <= 480 && width > height ? 'short' : width <= 820 ? 'sheet' : 'side');
 

@@ -1,0 +1,35 @@
+body {
+  font: 16px/1.5 system-ui;
+  background: #151b34;
+  color: white;
+  margin: 24px;
+}
+small {
+  letter-spacing: 0.09em;
+  color: #c1b9ff;
+  text-transform: uppercase;
+}
+h1 {
+  font-size: 22px;
+}
+h2 {
+  font-size: 19px;
+}
+button {
+  font: inherit;
+  font-weight: 600;
+  background: #edeaff;
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 14px;
+  margin: 4px;
+  color: #312974;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+}
+progress {
+  width: 100%;
+  accent-color: #9583ff;
+}

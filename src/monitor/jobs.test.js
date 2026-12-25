@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { STATIONS } from '../data/campus.js';
-import { JOBS, board, clock, describe as inWords, headline, minutesOf, nextStart, notes, span, stateOf } from './jobs.js';
+import { JOBS, board, clock, describe as inWords, headline, minutesOf, nextStart, notes, span, stateOf, urgent } from './jobs.js';
 import { SAMPLES, readSample } from './sample.js';
 
 const at = text => Date.parse(`2026-12-26T${text}Z`);
@@ -40,7 +40,7 @@ it('tells the other states apart', () => {
   const now = at('10:00:30'), last = at('10:00:00');
   const text = more => stateOf(job('* * * * *', last, more), now).text;
   expect([text({ active: false }), text({ last_run: null }), text({ status: 'failed' }), text({ status: 'running' }), text({ status: null })])
-    .toEqual(['Paused', 'Never started', 'Didn’t start', 'Started on time', 'Not known']);
+    .toEqual(['Paused', 'Never started', 'Timer reports a failure', 'Started on time', 'Not known']);
 });
 it('goes grey without a fresh reading instead of staying green', async () => {
   const now = at('10:00:30'), rows = await readSample('fine', now);
@@ -65,4 +65,29 @@ it('puts every job in a building and never claims that a job worked', async () =
     expect(said).not.toMatch(/\b(works?|worked|working|fine|healthy|ok)\b/i);
     expect(headline(jobs).lamp, `${id} at ${clock(now)}`).toBe({ fine: 'good', late: 'warn', stopped: 'bad', failed: 'bad', silent: 'off' }[id]);
   }
+});
+it('puts the worst first and keeps the order inside each group', () => {
+  const jobs = ['good', 'off', 'warn', 'bad', 'good', 'warn', 'bad'].map((lamp, id) => ({ id, lamp }));
+  expect(urgent(jobs).map(j => j.id)).toEqual([3, 6, 2, 5, 1, 0, 4]);
+  expect(jobs.map(j => j.id)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+});
+it('says when a late or missing job should have started, and only then', async () => {
+  const now = at('10:00:30'), rows = await readSample('fine', now);
+  const due = (more, when = now) => board({ rows: [{ ...rows[0], ...more }, ...rows.slice(1)], at: when }, when)[0].due;
+  expect(due({ last_run: new Date(at('09:50:02')).toISOString() })).toBe(at('09:51:00'));
+  expect(due({ last_run: new Date(at('09:00:02')).toISOString() })).toBe(at('09:01:00'));
+  expect(due({})).toBeNull();
+  const old = new Date(at('09:00:02')).toISOString();
+  for (const more of [{ active: false }, { last_run: null }, { status: 'failed' }, { status: null }, { schedule: '0 9 * * 1' }])
+    expect(due({ last_run: old, ...more })).toBeNull();
+  expect(board({ rows, at: now }, now + 200_000)[0].due).toBeNull();
+});
+it('never mistakes a start in progress or a failure for a job that never started', () => {
+  const now = at('09:00:30');
+  const row = extra => ({ jobname: 'termflow-dispatch', schedule: '* * * * *', active: true, last_run: null, ...extra });
+  expect(stateOf(row({ status: 'failed' }), now)).toEqual({ lamp: 'bad', text: 'Timer reports a failure' });
+  expect(stateOf(row({ status: 'starting' }), now)).toEqual({ lamp: 'off', text: 'Starting now' });
+  expect(stateOf(row({ status: null }), now)).toEqual({ lamp: 'warn', text: 'Never started' });
+  const good = { lamp: 'good', text: 'Started on time' };
+  expect(headline([good, { lamp: 'off', text: 'Starting now' }])).toEqual({ lamp: 'good', text: '1 of 2 jobs started on time, 1 starting now' });
 });

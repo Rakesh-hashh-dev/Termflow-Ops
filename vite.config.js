@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // Link previews need full addresses. Vercel gives the site's own; elsewhere the planned one is used.
-const site = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'ops.termflow.tech'}`;
+const site = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'termflow-ops.vercel.app'}`;
 const address = { name: 'site-address', transformIndexHtml: html => html.replaceAll('%SITE%', site) };
 
 // `npm run preview` sends the same security headers as the live site, so that problems show up here first.

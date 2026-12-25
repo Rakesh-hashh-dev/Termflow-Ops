@@ -73,14 +73,17 @@ export function describe(schedule) {
   return `Timer: ${schedule} (UTC)`;
 }
 
+const BUSY = ['starting', 'running', 'connecting', 'sending'];
 // The lamp of one job: how it stands, in a colour and in words.
 export function stateOf(job, now) {
   if (!job) return { lamp: 'bad', text: 'Not reported' };
   if (!job.active) return { lamp: 'warn', text: 'Paused' };
-  if (!job.last_run) return { lamp: 'warn', text: 'Never started' };
   const status = String(job.status ?? '').toLowerCase();
-  if (status === 'failed') return { lamp: 'bad', text: 'Didn’t start' };
-  if (!['succeeded', 'starting', 'running', 'connecting', 'sending'].includes(status)) return { lamp: 'warn', text: 'Not known' };
+  // Most jobs only hand over to TermFlow, but the tidying runs in the timer itself and can fail halfway.
+  if (status === 'failed') return { lamp: 'bad', text: 'Timer reports a failure' };
+  // A run gets its start time a moment after it appears. Grey, so that a job stuck there never looks fine.
+  if (!job.last_run) return BUSY.includes(status) ? { lamp: 'off', text: 'Starting now' } : { lamp: 'warn', text: 'Never started' };
+  if (status !== 'succeeded' && !BUSY.includes(status)) return { lamp: 'warn', text: 'Not known' };
   // Counted from the first start that didn't come, so a job that rests at night isn't late in the morning.
   const due = nextStart(job.schedule, Date.parse(job.last_run));
   if(due===null || !Number.isFinite(due)) return {lamp:'warn', text:'Schedule unknown'};
@@ -97,24 +100,35 @@ export function board(reading, now) {
   const blind = !rows.size || now - reading.at > FORGET * MINUTE;
   const known = Object.entries(JOBS).map(([id, job]) => ({ id, ...job, row: rows.get(id) }));
   const others = [...rows].filter(([id]) => !JOBS[id]).map(([id, row]) => ({ id, name: id, at: 'tower', does: 'A job that this page doesn’t know yet', row }));
-  return [...known, ...others].map(({ row, ...job }) => ({
-    ...job,
-    next: row?.active ? nextStart(row.schedule,now) : null,
-    schedule: row ? describe(row.schedule) : '',
-    last: row?.last_run ? Date.parse(row.last_run) : null,
-    // The timer's own words, only when it has something to complain about.
-    message: !blind && String(row?.status).toLowerCase() === 'failed' ? row.message : null,
-    ...(blind ? { lamp: 'off', text: 'Not known' } : stateOf(row, now)),
-  }));
+  return [...known, ...others].map(({ row, ...job }) => {
+    const state = blind ? { lamp: 'off', text: 'Not known' } : stateOf(row, now);
+    return {
+      ...job,
+      next: row?.active ? nextStart(row.schedule,now) : null,
+      schedule: row ? describe(row.schedule) : '',
+      last: row?.last_run ? Date.parse(row.last_run) : null,
+      // The timer's own words, only when it has something to complain about.
+      message: !blind && String(row?.status).toLowerCase() === 'failed' ? row.message : null,
+      ...state,
+      // When a late or missing job should have started: the same time that stateOf() counts from.
+      due: /^(Late|Missing)/.test(state.text) ? nextStart(row.schedule, Date.parse(row.last_run)) : null,
+    };
+  });
 }
+
+// The worst first. The sort is stable, so jobs that stand the same keep their order.
+const URGENCY = ['bad', 'warn', 'off', 'good'];
+export const urgent = jobs => [...jobs].sort((a, b) => URGENCY.indexOf(a.lamp) - URGENCY.indexOf(b.lamp));
 
 // For the middle of a sentence.
 export const lower = text => text.replace(/^./, c => c.toLowerCase());
 
 export function headline(jobs) {
   if (jobs.every(job => job.lamp === 'off')) return { lamp: 'off', text: 'No fresh reading' };
-  const wrong = jobs.filter(job => job.lamp !== 'good');
-  if (!wrong.length) return { lamp: 'good', text: `All ${jobs.length} jobs started on time` };
+  const wrong = jobs.filter(job => job.lamp === 'warn' || job.lamp === 'bad');
+  const good = jobs.filter(job => job.lamp === 'good').length;
+  if (good === jobs.length) return { lamp: 'good', text: `All ${good} jobs started on time` };
+  if (!wrong.length) return { lamp: 'good', text: `${good} of ${jobs.length} jobs started on time, ${jobs.length - good} starting now` };
   return {
     lamp: wrong.some(job => job.lamp === 'bad') ? 'bad' : 'warn',
     text: wrong.length === 1 ? `${wrong[0].name}: ${lower(wrong[0].text)}` : `${wrong.length} of ${jobs.length} jobs need a look`,

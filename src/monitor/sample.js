@@ -9,6 +9,8 @@ const MINUTE = 60_000;
 
 // The latest start that a schedule asked for up to `now`.
 function latest(schedule, now) {
+  // Minute jobs account for most simulated starts. No daily scan is needed.
+  if (schedule === '* * * * *') return Math.floor(now / MINUTE) * MINUTE;
   let at = now - 1440 * MINUTE;
   for (let next = at; next !== null && next <= now; next = nextStart(schedule, next)) at = next;
   return at;

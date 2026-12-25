@@ -60,7 +60,6 @@
   border: 0;
   background: transparent;
   padding: 0 12px;
-  min-height: 40px;
   font-size: 13px;
 }
 .studio nav .tour,
@@ -68,13 +67,6 @@
 .studio .main {
   background: var(--accent);
   color: white;
-}
-.studio nav .viewToggle,
-.studio nav .extras-open {
-  width: 40px;
-  display: grid;
-  place-items: center;
-  padding: 0;
 }
 .studio h1 {
   letter-spacing: -0.04em;
@@ -144,7 +136,8 @@
   background: var(--panel-2);
   font-weight: 650;
   font-size: 12px;
-  min-height: 34px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 5px 9px;
 }
 .progressRow button:first-child {
@@ -222,37 +215,15 @@
   font-size: 13px;
   padding: 0 8px;
 }
-.studio .panel.folded > :not(.progressRow, .controls) {
+.studio .panel.folded > :not(.progressRow, .steps, .controls) {
   display: none;
 }
 .studio .panel.folded {
   height: auto;
-  bottom: 12px;
-  top: auto;
 }
-.views {
-  width: min(285px, 94vw);
-  max-height: calc(100dvh - 80px);
-  overflow: auto;
-}
-.views h2,
 .compare h2 {
   font: 700 18px var(--display);
   margin: 4px 0 12px;
-}
-.views button {
-  width: 100%;
-  margin: 4px 0;
-  text-align: left;
-}
-.views label {
-  justify-content: space-between;
-}
-.views input,
-.views select {
-  width: 145px;
-  flex: none;
-  font-size: 14px;
 }
 .caption,
 .outcome,
@@ -401,7 +372,6 @@
 }
 .presentation button {
   margin: 2px;
-  min-height: 40px;
 }
 .welcome {
   position: fixed;
@@ -420,12 +390,11 @@
   .studio .steps {
     flex: 0 1 auto;
   }
-  .studio .panel.folded {
-    top: 92px;
-    bottom: auto;
-  }
   .studio .panel.folded .progressRow {
     padding-bottom: 8px;
+  }
+  .studio .panel.folded .steps {
+    display: none;
   }
   .studio header p {
     max-width: min(560px, 45vw);
@@ -437,7 +406,6 @@
   }
 }
 @media (max-width: 820px), (max-height: 480px) {
-  .studio .architecture,
   .caption {
     display: none;
   }
@@ -455,7 +423,6 @@
   }
   .studio #workflow {
     font-size: 14px;
-    min-height: 38px;
     min-width: 0;
     flex: 1;
   }
@@ -464,7 +431,6 @@
     scrollbar-width: thin;
   }
   .studio .runs button {
-    min-height: 38px;
     font-size: 12px;
     padding: 4px 8px;
   }
@@ -541,6 +507,68 @@
     top: 0;
     bottom: auto;
   }
+  .studio .panel.folded .steps {
+    display: none;
+  }
+}
+/* The bottom sheet. Its top row is a handle, and folded it keeps the current step in sight. */
+@media (max-width: 820px) and (min-height: 480.02px), (max-width: 820px) and (orientation: portrait) {
+  /* Taller than half on small phones, so that the current step still fits. */
+  .studio .panel {
+    height: max(52dvh, min(370px, 62dvh));
+  }
+  .studio .progressRow {
+    position: relative;
+    padding-top: 10px;
+    touch-action: none;
+  }
+  .studio .progressRow::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: #bbbfd1;
+  }
+  .studio .panel.folded {
+    height: auto;
+  }
+  .studio .panel.folded .steps {
+    flex: none;
+    min-height: 0;
+    overflow: hidden;
+    padding-bottom: 4px;
+  }
+  .studio .panel.folded :is(li:not(:has(.now)), .outcome, .made-up),
+  .studio .panel.folded li::before,
+  .studio .panel.folded li::after {
+    display: none;
+  }
+  .studio .panel.folded li {
+    padding-left: 0;
+  }
+  /* Room for a title and two lines, so that the campus doesn't move from step to step. */
+  .studio .panel.folded .now {
+    min-height: 82px;
+    align-content: start;
+  }
+  .studio .panel.folded .detail {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+}
+@media (max-width: 380px) {
+  .studio ol button {
+    padding-block: 8px;
+  }
+  .studio .steps:not(.untimed) ol button {
+    grid-template-columns: 38px 1fr;
+    gap: 8px;
+  }
 }
 @media (max-width: 380px), (max-width: 760px) and (orientation: landscape) {
   .studio header p {
@@ -552,9 +580,6 @@
   .studio header h1 {
     font-size: 12px;
     line-height: 1.2;
-  }
-  .studio nav .tour {
-    padding: 0 8px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -590,7 +615,6 @@
     flex: none;
     width: calc(100% - 18px);
     margin: 4px 9px;
-    min-height: 38px;
     font-size: 14px;
     color: var(--accent);
     background-color: var(--panel-2);
@@ -610,6 +634,7 @@
 }
 
 .phoneView button {
+  position: relative;
   border: 0;
   background: #ffffff24;
   color: white;
@@ -618,10 +643,16 @@
   width: 26px;
   font-size: 17px;
 }
+/* A 44 pixel target around the small close button. */
+.phoneView button::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
 @media (max-width: 820px), (max-height: 480px) {
   .studio .phoneView {
     width: min(45vw, 185px);
-    padding: 8px;
+    padding: 9px;
     border-radius: 18px;
     border-width: 3px;
   }

@@ -38,9 +38,9 @@ test('A denied RPC cannot become a green timer', async () => {
   const fetch = vi.fn(async () => new Response(null, { status: 403 }));
   vi.stubGlobal('fetch', fetch);
   try {
-    await expect(readTimers('https://example.invalid', 'public', null)).rejects.toThrow('Sign-in required');
+    await expect(readTimers('https://example.invalid', 'public', async () => null)).rejects.toThrow('Sign-in required');
     expect(fetch).not.toHaveBeenCalled();
-    await expect(readTimers('https://example.invalid', 'public', 'session')).rejects.toThrow(
+    await expect(readTimers('https://example.invalid', 'public', async () => 'session')).rejects.toThrow(
       'Admin access required',
     );
     expect(fetch.mock.calls[0][0].pathname).toBe('/rest/v1/rpc/get_cron_health');
@@ -51,7 +51,7 @@ test('A denied RPC cannot become a green timer', async () => {
 test('Live responses discard raw messages', async () => {
   vi.stubGlobal('fetch', async () => Response.json([{ jobname: 'dispatch', message: 'private' }]));
   try {
-    expect((await readTimers('https://example.invalid', 'public', 'session'))[0]).not.toHaveProperty('message');
+    expect((await readTimers('https://example.invalid', 'public', async () => 'session'))[0]).not.toHaveProperty('message');
   } finally {
     vi.unstubAllGlobals();
   }

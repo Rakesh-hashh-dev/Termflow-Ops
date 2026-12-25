@@ -24,7 +24,7 @@ export function useReading(read) {
         setDenied(false);
         setFailed(false);
       } catch (error) {
-        if (!stopped && ['Admin access required', 'Sign-in required'].includes(error.message)) {
+        if (!stopped && error.message === 'Admin access required') {
           setDenied(true);
           setHistory([]);
           setReading(null);

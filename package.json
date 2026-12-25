@@ -10,7 +10,9 @@
     "test": "vitest run",
     "lint": "oxlint src",
     "test:browser": "node scripts/browser.mjs",
-    "build:monitor": "vite build --config vite.monitor.config.js"
+    "dev:monitor": "vite --config vite.monitor.config.js",
+    "build:monitor": "vite build --config vite.monitor.config.js",
+    "preview:monitor": "vite preview --config vite.monitor.config.js"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",

@@ -138,10 +138,19 @@ export default function Rig({
       if ((comparing || preview) && width >= 1000) free.right -= comparing ? 366 : 262;
       if (!story.bar) free.bottom -= 46;
     }
-    if (fold && !present && layoutOf(width, height) === 'sheet') free.bottom = height - 128;
+    // The bottom sheet has two heights, so its top edge is read from the page. It reads 0 while hidden.
+    // A building's card covers the lower half by itself, and the default leaves room for it.
+    const sheet = !present && !story.area && layoutOf(width, height) === 'sheet';
+    if (sheet && !picked) free.bottom = document.querySelector('.panel')?.offsetTop || free.bottom;
     if (preview && !side && free.right - free.left > 300)
       free.right -= Math.min(195, (free.right - free.left) * 0.48);
     if (!side && !story.area && !present) free.top += 8;
+    if (sheet && comparing) {
+      const box = document.querySelector('.compare');
+      const edge = box ? box.offsetTop + box.offsetHeight + 8 : 0;
+      // Only a folded panel leaves enough campus below the comparison.
+      if (free.bottom - edge > 140) free.top = Math.max(free.top, edge);
+    }
     const follow = !wide && !intro && (picked || focused || (side ? story.step.close : !story.step.whole));
     const focus = follow ? STATIONS[focused ?? picked ?? story.step.where] : null;
     let reach = side ? 7 : width > 600 ? 8 : 5;

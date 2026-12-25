@@ -1,0 +1,99 @@
+.guide {
+  width: min(480px, 94vw);
+  padding: 0;
+  max-height: 86dvh;
+  color: var(--text);
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 80px #142a4450;
+}
+.guide::backdrop {
+  background: #14203f66;
+  backdrop-filter: blur(4px);
+}
+.guideBody {
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+.guideTabs,
+.answers {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.guideTabs button:last-child {
+  margin-left: auto;
+  font-size: 21px;
+}
+.guide button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: #f1f3f8;
+  font: 600 14px var(--body);
+}
+.guide button[aria-pressed='true'],
+.guide .accent {
+  background: var(--accent);
+  color: white;
+}
+.guide button:disabled {
+  cursor: default;
+}
+.guide input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #c7cfdf;
+  background: #fafbff;
+  padding: 12px;
+  font-size: 16px;
+  border-radius: 10px;
+}
+.matches {
+  overflow: auto;
+  max-height: 48dvh;
+}
+.matches button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  width: 100%;
+  background: white;
+  gap: 12px;
+  min-height: 50px;
+}
+.matches small {
+  text-align: right;
+}
+.guide small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.practice h3 {
+  font: 700 22px var(--display);
+  margin: 12px 0;
+}
+.practice .answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 14px;
+}
+.practice .accent {
+  margin: 0 6px 6px 0;
+}
+.presentation .keys {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-height: 520px) {
+  .presentation .keys {
+    display: none;
+  }
+}

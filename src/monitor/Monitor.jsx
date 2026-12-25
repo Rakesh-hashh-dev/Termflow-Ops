@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState } 
 import Labels from '../ui/Labels.jsx';
 import StationCard from '../ui/StationCard.jsx';
 
-import { LAMPS, board, clock, headline, lower, minutesOf, notes, span } from './jobs.js';
+import { LAMPS, board, clock, headline, lower, minutesOf, notes, span, urgent } from './jobs.js';
 import { SAMPLES, readSample } from './sample.js';
 import { useReading } from './useReading.js';
 
@@ -24,9 +24,24 @@ const WALL = (width, height) => ({
   bottom: height - 16,
 });
 
-const Lamp = ({ lamp }) => <i className="lamp" style={{ background: LAMPS[lamp] }} />;
+// A symbol for each lamp, so that the colour isn't the only sign.
+const SIGNS = {
+  good: 'M4 8.4l2.7 2.7L12 5.4',
+  warn: 'M8 3.8v5M8 12v.1',
+  bad: 'M5 5l6 6M11 5l-6 6',
+  off: 'M5.7 6a2.3 2.3 0 1 1 3.4 2C8.3 8.5 8 8.9 8 9.6M8 12.4v.1',
+};
+const Lamp = ({ lamp }) => (
+  <i className="lamp" data-lamp={lamp} style={{ background: LAMPS[lamp] }} aria-hidden="true">
+    <svg viewBox="0 0 16 16">
+      <path d={SIGNS[lamp]} />
+    </svg>
+  </i>
+);
+// A clock time alone would read as today.
+const since = (at, now) => `${clock(at)}${now - at > 12 * 3_600_000 ? `, ${span(now - at)} ago` : ''}`;
 
-export default function Monitor({ liveRead, account }) {
+export default function Monitor({ liveRead, account, refused }) {
   const [sample, setSample] = useState(
     () => SAMPLES.find((s) => s.id === new URLSearchParams(location.search).get('sample'))?.id ?? SAMPLES[0].id,
   );
@@ -60,12 +75,12 @@ export default function Monitor({ liveRead, account }) {
   const badge = <b className="sample">{liveRead ? 'Live timers' : 'Made-up data'}</b>;
   const jobs = useMemo(() => board(reading, now), [reading, now]);
   const summary = headline(jobs);
-  const wrong = jobs.filter((job) => job.lamp === 'warn' || job.lamp === 'bad');
+  const ordered = urgent(jobs);
+  const wrong = ordered.filter((job) => job.lamp === 'warn' || job.lamp === 'bad');
 
   useEffect(() => {
     const q = new URLSearchParams();
-    if (liveRead) q.set('live', '1');
-    else if (sample !== SAMPLES[0].id) q.set('sample', sample);
+    if (!liveRead) q.set('sample', sample);
     if (wall) q.set('wall', '');
     window.history.replaceState(null, '', location.pathname + (q.size ? `?${q}`.replace('wall=', 'wall') : ''));
   }, [sample, wall, liveRead]);
@@ -95,6 +110,7 @@ export default function Monitor({ liveRead, account }) {
       ? 'No reading yet'
       : 'Reading';
 
+  if (denied) return refused;
   return (
     <>
       <div className="scene" aria-hidden="true">
@@ -215,7 +231,68 @@ export default function Monitor({ liveRead, account }) {
                     Quiet wall
                   </button>
                 </div>
-                {denied && <p role="alert">This account needs diagnostics.read access.</p>}
+                {issues && jobs.every((j) => j.lamp === 'good') && <p>No timer issues.</p>}
+                <ul className="jobs">
+                  {ordered
+                    .filter((job) => !issues || job.lamp !== 'good')
+                    .map((job) => {
+                      const marks = (
+                        <div className="history" aria-label="Recent timer readings">
+                          {frames.slice(-18).map((f) => {
+                            const sampleJob = f.jobs.find((j) => j.id === job.id);
+                            return (
+                              <i
+                                key={f.at}
+                                title={clock(f.at) + ' · ' + (sampleJob?.text ?? 'Unknown')}
+                                style={{ background: LAMPS[sampleJob?.lamp ?? 'off'] }}
+                              />
+                            );
+                          })}
+                        </div>
+                      );
+                      return (
+                        <li key={job.id}>
+                          <Lamp lamp={job.lamp} />
+                          <div>
+                            <h3>
+                              <button className="joblink" onClick={() => setPicked(job.at)}>
+                                {job.name}
+                              </button>
+                            </h3>
+                            {job.lamp === 'good' ? (
+                              <>
+                                {marks}
+                                <p>
+                                  <b>{job.text}.</b> Last {since(job.last, now)}
+                                  {job.next ? `, next ${clock(job.next)}` : ''}
+                                </p>
+                                <p>
+                                  {job.does}. {job.schedule}.
+                                </p>
+                              </>
+                            ) : (
+                              <>
+                                <p className="state">{job.text}</p>
+                                {job.due ? (
+                                  <p className="due">Expected at {since(job.due, now)}</p>
+                                ) : (
+                                  job.next && <p>Next scheduled · {clock(job.next)} IST</p>
+                                )}
+                                {marks}
+                                <p>{job.does}.</p>
+                                {job.last && (
+                                  <p>
+                                    Last start {since(job.last, now)}. {job.schedule}.
+                                  </p>
+                                )}
+                                {job.message && <p className="message">{job.message}</p>}
+                              </>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                </ul>
                 {history.length > 1 && (
                   <label>
                     Replay this session
@@ -245,46 +322,6 @@ export default function Monitor({ liveRead, account }) {
                     ))}
                   </details>
                 )}
-                {issues && jobs.every((j) => j.lamp === 'good') && <p>No timer issues.</p>}
-                <ul className="jobs">
-                  {jobs
-                    .filter((job) => !issues || job.lamp !== 'good')
-                    .map((job) => (
-                      <li key={job.id}>
-                        <Lamp lamp={job.lamp} />
-                        <div>
-                          <h3>
-                            <button className="joblink" onClick={() => setPicked(job.at)}>
-                              {job.name}
-                            </button>
-                          </h3>
-                          <div className="history" aria-label="Recent timer readings">
-                            {frames.slice(-18).map((f) => {
-                              const sampleJob = f.jobs.find((j) => j.id === job.id);
-                              return (
-                                <i
-                                  key={f.at}
-                                  title={clock(f.at) + ' · ' + (sampleJob?.text ?? 'Unknown')}
-                                  style={{ background: LAMPS[sampleJob?.lamp ?? 'off'] }}
-                                />
-                              );
-                            })}
-                          </div>
-                          {job.next && <p>Next scheduled · {clock(job.next)} IST</p>}
-                          <p className="state">{job.text}</p>
-                          <p>{job.does}.</p>
-                          {job.last && (
-                            <p>
-                              Last start {clock(job.last)}
-                              {now - job.last > 12 * 3_600_000 ? `, ${span(now - job.last)} ago` : ''}.{' '}
-                              {job.schedule}.
-                            </p>
-                          )}
-                          {job.message && <p className="message">{job.message}</p>}
-                        </div>
-                      </li>
-                    ))}
-                </ul>
                 <p className="fine-print">
                   A green lamp means that the timer started the job. It doesn’t show that the job finished. The
                   print works has its own timer at Google and isn’t listed here. Times are Indian time.

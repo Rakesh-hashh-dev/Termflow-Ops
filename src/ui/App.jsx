@@ -1,13 +1,14 @@
-import { Component, lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
-import { EXPLORE, TOUR } from '../data/workflows.js';
+import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPlayer } from '../lib/player.js';
-import { readLink, readLook, writeLink } from '../lib/link.js';
+import { readLink, readLook, readSettings, writeLink } from '../lib/link.js';
 import { lasting } from '../lib/timeline.js';
-import Extras from './Extras.jsx';
+import { Guide, Remote, download } from './Guide.jsx';
 import Labels from './Labels.jsx';
 import { Caption, Comparison, Dependencies, Phone, Presentation } from './Insights.jsx';
 import { related, stops } from '../lib/insights.js';
 import './studio.css';
+import './menus.css';
+import Menus from './Menus.jsx';
 import StationCard from './StationCard.jsx';
 import StoryPanel from './StoryPanel.jsx';
 
@@ -73,15 +74,21 @@ export default function App() {
   const [failed, setFailed] = useState(() => !canDraw());
   const [labels] = useState(() => new Map());
   const { flow, run, step } = view;
-  const [technical, tech] = useState(false);
-  const [mode, setMode] = useState('Contextual');
+  const [initial] = useState(() => readSettings(location.search, flow));
+  const previousFlow = useRef(flow);
+  const [guide, openGuide] = useState(null);
+  const [remote, setRemote] = useState(null);
+  const [blocked, setBlocked] = useState(false);
+  const [technical, tech] = useState(initial.technical);
+  const [mode, setMode] = useState(initial.mode);
   const [quality, setQuality] = useState('Auto');
-  const [angle, rotate] = useState(0);
+  const [angle, rotate] = useState(initial.angle);
   const [fold, setFold] = useState(false);
-  const [wide, overview] = useState(false);
-  const [compare, setCompare] = useState(false);
+  const [wide, overview] = useState(initial.wide);
+  const [compare, setCompare] = useState(!!initial.comparison);
+  const [against, setAgainst] = useState(initial.comparison);
   const [present, setPresent] = useState(false);
-  const [phone, setPhone] = useState(flow.id === 'one-student');
+  const [phone, setPhone] = useState(initial.phone);
   const [intro, setIntro] = useState(() => !player.still && !location.search && !failed && firstVisit());
   const selected = run.steps[step];
   const connections = picked && related(picked);
@@ -92,6 +99,53 @@ export default function App() {
       : stops(selected);
   const comparing = compare && flow.runs.length > 1 && !present && !picked;
   const preview = !flow.rebuild && phone && !picked && !comparing && !present;
+  const comparison = comparing
+    ? (flow.runs.find((r) => r !== run && r.id === against) ?? flow.runs.find((r) => r !== run)).id
+    : '';
+  const link = writeLink({ flow, run, step, look, technical, mode, angle, wide, phone, comparison });
+  const closeMenu = () => document.querySelector('.menu:popover-open')?.hidePopover();
+  function explore(tab) {
+    closeMenu();
+    setIntro(false);
+    player.pause();
+    openGuide(tab);
+  }
+  useEffect(() => {
+    const key = (e) => {
+      if (
+        e.key === '/' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !present &&
+        !guide &&
+        !['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)
+      ) {
+        e.preventDefault();
+        explore('directory');
+      }
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  });
+  function presenter() {
+    const win = window.open('', '_blank', 'popup,width=450,height=570');
+    if (!win) {
+      setBlocked(true);
+      return;
+    }
+    win.document.title = 'TermFlow presenter';
+    const css = win.document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = new URL('/presenter.css', location.origin).href;
+    win.document.head.append(css);
+    win.addEventListener('pagehide', () => setRemote(null), { once: true });
+    closeMenu();
+    setRemote(win);
+    setBlocked(false);
+    setPicked(null);
+    setPresent(true);
+  }
   function pick(id) {
     setPicked(id);
     if (id) {
@@ -100,9 +154,17 @@ export default function App() {
     }
   }
   function exit() {
+    remote?.close();
+    setRemote(null);
     setPresent(false);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
+  // The button that ended the presentation is gone, so the focus goes back to the menu that started it.
+  const presented = useRef(false);
+  useEffect(() => {
+    if (presented.current && !present) document.querySelector('.shareToggle')?.focus();
+    presented.current = present;
+  }, [present]);
   function launch() {
     setPicked(null);
     setPresent(true);
@@ -116,7 +178,10 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', change);
   }, []);
   useEffect(() => {
+    if (previousFlow.current === flow) return;
+    previousFlow.current = flow;
     setCompare(false);
+    setAgainst('');
     setPicked(null);
     setPhone(flow.id === 'one-student');
   }, [flow]);
@@ -172,14 +237,10 @@ export default function App() {
   // Not on every step of a fast drag: Safari throws after 100 changes in a short time.
   useEffect(() => {
     const timer = setTimeout(() => {
-      history.replaceState(
-        history.state,
-        '',
-        location.pathname + writeLink({ flow, run, step, look }) + location.hash,
-      );
+      history.replaceState(history.state, '', location.pathname + link + location.hash);
     }, 200);
     return () => clearTimeout(timer);
-  }, [flow, run, step, look]);
+  }, [link]);
 
   return (
     <div
@@ -218,101 +279,42 @@ export default function App() {
             <span className="phone-only">Inside a timetable app</span>
           </p>
         </div>
-        <nav aria-label="Ways to explore">
-          {!failed && (
-            <button className="architecture" aria-pressed={technical} onClick={() => tech(!technical)}>
-              X-ray
-            </button>
-          )}
-          {EXPLORE.map((way) => (
-            <button
-              key={way.id}
-              type="button"
-              className="way"
-              aria-pressed={way === flow}
-              onClick={() => show(way)}
-            >
-              {way.short}
-            </button>
-          ))}
-          <button type="button" className="tour" onClick={() => show(TOUR)}>
-            <span className="wide-only">Take the tour</span>
-            <span className="phone-only">Tour</span>
-          </button>
-          <button className="viewToggle" popoverTarget="views" aria-label="View options">
-            <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none">
-              <path d="M2 7h5m5 0h10M2 17h10m5 0h5" />
-              <circle cx="9.5" cy="7" r="2.5" />
-              <circle cx="14.5" cy="17" r="2.5" />
-            </svg>
-          </button>
-          <div id="views" popover="auto" className="extras views">
-            <h2>Campus view</h2>
-            {!failed && (
-              <>
-                <button aria-pressed={technical} onClick={() => tech(!technical)}>
-                  X-ray architecture
-                </button>
-                <label>
-                  Labels
-                  <select aria-label="Labels" value={mode} onChange={(e) => setMode(e.target.value)}>
-                    {['Minimal', 'Contextual', 'All'].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Quality
-                  <select aria-label="Quality" value={quality} onChange={(e) => setQuality(e.target.value)}>
-                    {['Auto', 'Economy', 'Balanced', 'Ultra'].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Orbit
-                  <input type="range" min="-35" max="35" value={angle} onChange={(e) => rotate(+e.target.value)} />
-                </label>
-                <button
-                  aria-pressed={wide}
-                  onClick={() => {
-                    setPicked(null);
-                    overview(!wide);
-                  }}
-                >
-                  Campus overview
-                </button>
-                <button
-                  onClick={() => {
-                    rotate(0);
-                    overview(false);
-                    setPicked(null);
-                  }}
-                >
-                  Reset camera
-                </button>
-              </>
-            )}
-            {!flow.rebuild && (
-              <button aria-pressed={phone} onClick={() => setPhone(!phone)}>
-                Phone preview
-              </button>
-            )}
-            <button
-              onClick={() => {
-                document.getElementById('views').hidePopover();
-                launch();
-              }}
-            >
-              Present fullscreen ↗
-            </button>
-          </div>
-          {!failed && <Extras player={player} look={look} onLook={setLook} />}
-        </nav>
+        <Menus
+          {...{ player, flow, failed, technical, tech, look, setLook, mode, setMode, quality, setQuality }}
+          {...{ angle, rotate, wide, overview, phone, setPhone, show, presenter, blocked, launch }}
+          unpick={() => setPicked(null)}
+          guide={explore}
+          report={() => download(view, new URL(location.pathname + link, location.origin).href)}
+        />
       </header>
       <main>
-        {present && <Presentation view={view} player={player} exit={exit} technical={technical} />}
-        {comparing && <Comparison view={view} close={() => setCompare(false)} />}
+        {guide && (
+          <Guide
+            tab={guide}
+            close={() => openGuide(null)}
+            pick={pick}
+            show={show}
+            inspect={(q) => {
+              setFold(false);
+              setPicked(null);
+              player.open(q.flow, q.run, q.step);
+              player.pause();
+            }}
+          />
+        )}
+        {remote && (
+          <Remote win={remote} view={view} player={player} exit={exit} toggleTech={() => tech(!technical)} />
+        )}
+        {present && (
+          <Presentation
+            toggleTech={() => tech(!technical)}
+            view={view}
+            player={player}
+            exit={exit}
+            technical={technical}
+          />
+        )}
+        {comparing && <Comparison id={comparison} set={setAgainst} view={view} close={() => setCompare(false)} />}
         {preview && <Phone view={view} close={() => setPhone(false)} />}
         <StoryPanel
           fold={fold}
@@ -324,7 +326,7 @@ export default function App() {
           }}
           player={player}
           view={view}
-          look={look}
+          link={link}
           onFlip={flip}
           onRepair={() => switchTo([])}
         />

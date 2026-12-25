@@ -17,6 +17,9 @@ try {
     args: ['--enable-unsafe-swiftshader'],
   });
   const p = await browser.newPage({ reducedMotion: 'reduce' });
+  p.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
   p.on('pageerror', (e) => errors.push(e.message));
   p.setDefaultTimeout(10000);
   const go = async (path) => {
@@ -81,12 +84,13 @@ try {
   await p.locator('select[aria-label=Labels]').selectOption('All');
   await p.getByLabel('Orbit').fill('24');
   await p.getByText('Reset camera').click();
+  await click('.shareToggle');
   await p.getByText('Present fullscreen').click();
   await visible('.presentation');
   await p.keyboard.press('ArrowRight');
   await p.getByText('Exit', { exact: true }).click();
   await visible('.controls');
-  await click('.extras-open');
+  await click('.viewToggle');
   await p.getByText('Monsoon', { exact: true }).click();
   await p.keyboard.press('Escape');
   for (const flow of FLOWS.filter((f) => f.id !== 'tour')) {
@@ -98,6 +102,37 @@ try {
   }
   await click('nav .tour');
   await p.waitForFunction(() => document.querySelector('#workflow').value === 'tour');
+  await p.keyboard.press('/');
+  await p.fill('.guide input', 'dispatch');
+  await p.locator('.guide input').press('Enter');
+  await visible('.card');
+  assert.equal(await p.locator('.card h2').innerText(), 'Post office');
+  await click('.card .close');
+  await click('.exploreToggle');
+  await p.getByText('Failure challenges', { exact: true }).click();
+  await p.locator('.answers button').nth(2).click();
+  await visible('.practice [role=status]');
+  await p.getByText('Inspect on campus').click();
+  await p.waitForFunction(() => location.search.includes('off=post'));
+  await go('?flow=health-check&run=outage&step=3&xray=1&labels=All&orbit=18&vs=retry');
+  await visible('.pair');
+  assert.equal(await p.locator('.compare select').inputValue(), 'retry');
+  await p.waitForTimeout(300);
+  assert.ok(p.url().includes('orbit=18'));
+  await click('.shareToggle');
+  const report = p.waitForEvent('download');
+  await p.getByText('Export run report').click();
+  assert.equal((await report).suggestedFilename(), 'termflow-health-check-outage.md');
+  const popup = p.waitForEvent('popup');
+  await p.getByText('Open presenter window').click();
+  const remote = await popup;
+  remote.setDefaultTimeout(5000);
+  await remote.getByText('Next', { exact: true }).click();
+  await p.waitForFunction(() => document.querySelector('.presentation strong')?.textContent.includes('4 / 6'));
+  await p.keyboard.press('End');
+  await p.waitForFunction(() => document.querySelector('.presentation strong')?.textContent.includes('6 / 6'));
+  await remote.getByText('End presentation').click();
+  await visible('.controls');
   await p.clock.install();
   await go('monitor.html?sample=late');
   await visible('.jobs li:first-child .history i');
